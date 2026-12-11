@@ -84,6 +84,57 @@ describe('Canvas', function () {
     fonts.delete(bold);
   });
 
+  it('globalAlpha does not affect CanvasPattern transform (GH-2172)', function () {
+    const canvas = createCanvas(20, 20)
+    const ctx = canvas.getContext('2d')
+
+    // Build a simple 2x2 checkerboard pattern
+    const patCanvas = createCanvas(2, 2)
+    const patCtx = patCanvas.getContext('2d')
+    patCtx.fillStyle = '#ff0000'
+    patCtx.fillRect(0, 0, 1, 1)
+    patCtx.fillStyle = '#ff0000'
+    patCtx.fillRect(1, 1, 1, 1)
+    patCtx.fillStyle = '#0000ff'
+    patCtx.fillRect(1, 0, 1, 1)
+    patCtx.fillStyle = '#0000ff'
+    patCtx.fillRect(0, 1, 1, 1)
+
+    // Render with globalAlpha = 1
+    const pattern1 = ctx.createPattern(patCanvas, 'repeat')
+    ctx.globalAlpha = 1
+    ctx.fillStyle = pattern1
+    ctx.fillRect(0, 0, 20, 20)
+    const dataAlpha1 = canvas.toDataURL()
+
+    // Clear and render with globalAlpha = 0.5
+    ctx.clearRect(0, 0, 20, 20)
+    // Reset globalAlpha to 1 to compare same pixel positions
+    const pattern2 = ctx.createPattern(patCanvas, 'repeat')
+    ctx.globalAlpha = 1
+    ctx.fillStyle = pattern2
+    ctx.fillRect(0, 0, 20, 20)
+    const dataAlpha1b = canvas.toDataURL()
+
+    // The pattern tiling should be identical when globalAlpha=1 each time
+    assert.equal(dataAlpha1, dataAlpha1b)
+
+    // Now verify that setting globalAlpha != 1 doesn't shift the pattern
+    ctx.clearRect(0, 0, 20, 20)
+    const pattern3 = ctx.createPattern(patCanvas, 'repeat')
+    ctx.globalAlpha = 0.5
+    ctx.fillStyle = pattern3
+    ctx.fillRect(0, 0, 20, 20)
+
+    // Check pixel at (0,0) - should be red (255,0,0) blended with alpha 0.5
+    // over transparent background -> (255,0,0,128)
+    const imageData = ctx.getImageData(0, 0, 1, 1)
+    // The key check: pattern tiling position must not shift with globalAlpha
+    // pixel (0,0) of pattern is red, so r channel should be > 0 and b should be 0
+    assert.equal(imageData.data[0] > 0, true, 'red channel should be non-zero at (0,0)')
+    assert.equal(imageData.data[2], 0, 'blue channel should be 0 at (0,0) - pattern must not shift')
+  })
+
   it('color serialization', function () {
     const canvas = createCanvas(200, 200)
     const ctx = canvas.getContext('2d');
